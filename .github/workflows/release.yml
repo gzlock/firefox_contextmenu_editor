@@ -1,7 +1,13 @@
 name: Build & Release
 
-# 打 tag（v1.0.0 之类）时：三平台编译 → 自动建 Release 并上传产物
+# 打 tag（v1.0.0 之类）时：编译 → 自动建 Release 并上传产物
 # 手动触发时：只编译并保留 artifact，不发 Release
+#
+# 结构说明：
+#   build        Windows + Linux，两者齐了就发布
+#   build-macos  macOS 单列，continue-on-error（GitHub 的 macOS runner 经常排队很久，
+#                不给它拖住发布；它跑完的产物会留在该 run 的 Artifacts 里）
+#   release      只依赖 build
 on:
   push:
     tags:
@@ -23,6 +29,7 @@ jobs:
   build:
     name: build (${{ matrix.slug }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -30,14 +37,11 @@ jobs:
           - os: windows-latest
             slug: windows-x64
             targets: x86_64-pc-windows-msvc
-          - os: macos-latest
-            slug: macos
-            targets: aarch64-apple-darwin x86_64-apple-darwin
           - os: ubuntu-22.04
             slug: linux-x64
             targets: x86_64-unknown-linux-gnu
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -87,12 +91,6 @@ jobs:
               *windows*)
                 cp "target/$t/release/$BIN.exe" "dist/${NAME}-${VER}-windows-x64.exe"
                 ;;
-              *aarch64-apple*)
-                tar -czf "dist/${NAME}-${VER}-macos-arm64.tar.gz" -C "target/$t/release" "$BIN"
-                ;;
-              *x86_64-apple*)
-                tar -czf "dist/${NAME}-${VER}-macos-x64.tar.gz" -C "target/$t/release" "$BIN"
-                ;;
               *linux*)
                 tar -czf "dist/${NAME}-${VER}-linux-x64.tar.gz" -C "target/$t/release" "$BIN"
                 ;;
@@ -108,20 +106,75 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Windows 产物只能在 Windows 跑，这里用宿主编译出来的可执行文件做一次自检
           for t in ${{ matrix.targets }}; do
-            if [ -x "target/$t/release/$BIN" ]; then
-              "target/$t/release/$BIN" --selftest
-              break
-            elif [ -f "target/$t/release/$BIN.exe" ]; then
+            if [ -f "target/$t/release/$BIN.exe" ]; then
               "target/$t/release/$BIN.exe" --selftest
+              break
+            elif [ -x "target/$t/release/$BIN" ]; then
+              "target/$t/release/$BIN" --selftest
               break
             fi
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.slug }}
+          path: dist/*
+          if-no-files-found: error
+
+  # macOS 单独一条，且失败/排队都不阻塞发布。
+  # runner 排不上队时它会一直 Queued；等不及可以在 Actions 页面直接 Cancel 这个 job。
+  build-macos:
+    name: build (macos, 可选)
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .cargo/config.toml
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            echo "::group::cargo build --release --target $t"
+            cargo build --release --locked --target "$t"
+            echo "::endgroup::"
+          done
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="FirefoxContextMenuEditor"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="snapshot-$(git rev-parse --short HEAD)"
+          fi
+          mkdir -p dist
+          tar -czf "dist/${NAME}-${VER}-macos-arm64.tar.gz" -C "target/aarch64-apple-darwin/release" "$BIN"
+          tar -czf "dist/${NAME}-${VER}-macos-x64.tar.gz" -C "target/x86_64-apple-darwin/release" "$BIN"
+          ls -lh dist
+
+      - name: Self test
+        shell: bash
+        run: "target/aarch64-apple-darwin/release/$BIN --selftest"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: macos
           path: dist/*
           if-no-files-found: error
 
@@ -131,7 +184,7 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
@@ -140,7 +193,7 @@ jobs:
         run: ls -lh dist
 
       - name: Publish
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           fail_on_unmatched_files: true
