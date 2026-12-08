@@ -348,37 +348,37 @@ fn apply_theme(ctx: &egui::Context, t: Theme) {
     v.window_fill = t.panel;
     v.extreme_bg_color = t.bg;
     v.faint_bg_color = t.card_hover;
-    v.window_stroke = egui::Stroke::new(1.0, t.stroke);
+    v.window_stroke = egui::Stroke::new(1.0_f32, t.stroke);
     v.window_rounding = egui::Rounding::same(14.0);
     v.menu_rounding = egui::Rounding::same(10.0);
     v.selection.bg_fill = t.accent.gamma_multiply(0.30);
-    v.selection.stroke = egui::Stroke::new(1.0, t.accent);
+    v.selection.stroke = egui::Stroke::new(1.0_f32, t.accent);
     v.hyperlink_color = t.accent;
     v.striped = true;
 
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = t.panel;
     w.noninteractive.weak_bg_fill = t.panel;
-    w.noninteractive.bg_stroke = egui::Stroke::new(1.0, t.stroke);
-    w.noninteractive.fg_stroke = egui::Stroke::new(1.0, t.text);
+    w.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, t.stroke);
+    w.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, t.text);
     w.noninteractive.rounding = egui::Rounding::same(8.0);
 
     w.inactive.bg_fill = t.card;
     w.inactive.weak_bg_fill = t.card;
-    w.inactive.bg_stroke = egui::Stroke::new(1.0, t.stroke);
-    w.inactive.fg_stroke = egui::Stroke::new(1.0, t.text);
+    w.inactive.bg_stroke = egui::Stroke::new(1.0_f32, t.stroke);
+    w.inactive.fg_stroke = egui::Stroke::new(1.0_f32, t.text);
     w.inactive.rounding = egui::Rounding::same(8.0);
 
     w.hovered.bg_fill = t.card_hover;
     w.hovered.weak_bg_fill = t.card_hover;
-    w.hovered.bg_stroke = egui::Stroke::new(1.0, t.accent.gamma_multiply(0.7));
-    w.hovered.fg_stroke = egui::Stroke::new(1.0, t.text);
+    w.hovered.bg_stroke = egui::Stroke::new(1.0_f32, t.accent.gamma_multiply(0.7));
+    w.hovered.fg_stroke = egui::Stroke::new(1.0_f32, t.text);
     w.hovered.rounding = egui::Rounding::same(8.0);
 
     w.active.bg_fill = t.accent;
     w.active.weak_bg_fill = t.accent;
-    w.active.bg_stroke = egui::Stroke::new(1.0, t.accent);
-    w.active.fg_stroke = egui::Stroke::new(1.0, text_on(t.accent));
+    w.active.bg_stroke = egui::Stroke::new(1.0_f32, t.accent);
+    w.active.fg_stroke = egui::Stroke::new(1.0_f32, text_on(t.accent));
     w.active.rounding = egui::Rounding::same(8.0);
 
     let mut style = (*ctx.style()).clone();
@@ -801,7 +801,7 @@ impl App {
             .frame(
                 egui::Frame::none()
                     .fill(t.panel)
-                    .stroke(egui::Stroke::new(1.0, t.stroke))
+                    .stroke(egui::Stroke::new(1.0_f32, t.stroke))
                     .inner_margin(egui::Margin::symmetric(16.0, 10.0)),
             )
             .show(ctx, |ui| {
@@ -930,9 +930,9 @@ impl App {
             t.card
         };
         let stroke = if selected {
-            egui::Stroke::new(1.3, spec.accent)
+            egui::Stroke::new(1.3_f32, spec.accent)
         } else {
-            egui::Stroke::new(1.0, t.stroke)
+            egui::Stroke::new(1.0_f32, t.stroke)
         };
         p.rect(rect.shrink2(egui::vec2(0.0, 1.0)), 13.0, fill, stroke);
         p.circle_filled(
@@ -962,7 +962,7 @@ impl App {
             .frame(
                 egui::Frame::none()
                     .fill(t.panel)
-                    .stroke(egui::Stroke::new(1.0, t.stroke))
+                    .stroke(egui::Stroke::new(1.0_f32, t.stroke))
                     .inner_margin(egui::Margin::symmetric(16.0, 10.0)),
             )
             .show(ctx, |ui| {
@@ -990,7 +990,7 @@ impl App {
                                 RichText::new("全部隐藏").color(t.danger).strong(),
                             )
                             .fill(t.card)
-                            .stroke(egui::Stroke::new(1.0, t.danger.gamma_multiply(0.6)))
+                            .stroke(egui::Stroke::new(1.0_f32, t.danger.gamma_multiply(0.6)))
                             .min_size(egui::vec2(0.0, 30.0)),
                         )
                         .clicked()
@@ -1022,7 +1022,7 @@ impl App {
             .frame(
                 egui::Frame::none()
                     .fill(t.panel)
-                    .stroke(egui::Stroke::new(1.0, t.stroke))
+                    .stroke(egui::Stroke::new(1.0_f32, t.stroke))
                     .inner_margin(egui::Margin::symmetric(10.0, 10.0)),
             )
             .show(ctx, |ui| {
@@ -1285,7 +1285,7 @@ impl App {
             .show(ctx, |ui| {
                 egui::Frame::none()
                     .fill(t.panel)
-                    .stroke(egui::Stroke::new(1.0, t.stroke))
+                    .stroke(egui::Stroke::new(1.0_f32, t.stroke))
                     .rounding(egui::Rounding::same(14.0))
                     .shadow(egui::epaint::Shadow {
                         offset: egui::vec2(0.0, 10.0),
@@ -1382,7 +1382,7 @@ impl App {
             p.hline(
                 rect.x_range().shrink(6.0),
                 y,
-                egui::Stroke::new(1.0, t.stroke.gamma_multiply(0.8)),
+                egui::Stroke::new(1.0_f32, t.stroke.gamma_multiply(0.8)),
             );
         } else {
             let fill = if hovered {
@@ -1393,9 +1393,9 @@ impl App {
                 t.card.gamma_multiply(if t.dark { 0.55 } else { 0.98 })
             };
             let stroke = if hovered {
-                egui::Stroke::new(1.0, t.accent.gamma_multiply(0.55))
+                egui::Stroke::new(1.0_f32, t.accent.gamma_multiply(0.55))
             } else {
-                egui::Stroke::new(1.0, t.stroke.gamma_multiply(0.7))
+                egui::Stroke::new(1.0_f32, t.stroke.gamma_multiply(0.7))
             };
             p.rect(rect.shrink2(egui::vec2(0.0, 2.0)), 9.0, fill, stroke);
 
@@ -1406,9 +1406,9 @@ impl App {
                     br,
                     4.5,
                     t.accent,
-                    egui::Stroke::new(1.0, t.accent),
+                    egui::Stroke::new(1.0_f32, t.accent),
                 );
-                let s = egui::Stroke::new(2.0, text_on(t.accent));
+                let s = egui::Stroke::new(2.0_f32, text_on(t.accent));
                 p.line_segment(
                     [egui::pos2(br.left() + 4.0, br.center().y), egui::pos2(br.center().x - 0.5, br.bottom() - 4.5)],
                     s,
@@ -1422,7 +1422,7 @@ impl App {
                     br,
                     4.5,
                     Color32::TRANSPARENT,
-                    egui::Stroke::new(1.4, t.weak.gamma_multiply(0.75)),
+                    egui::Stroke::new(1.4_f32, t.weak.gamma_multiply(0.75)),
                 );
             }
 
