@@ -1,0 +1,27 @@
+[package]
+name = "firefox-context-menu-editor"
+version = "1.0.0"
+edition = "2021"
+description = "Firefox 右键菜单编辑器（勾选显示 / 取消隐藏，生成 userChrome.css）"
+
+[features]
+# 构建带控制台窗口的版本：cargo build --release --features console
+console = []
+
+[dependencies]
+# x11 / wayland 只在 Linux 上生效（winit 的相关依赖按平台限定），
+# Windows / macOS 构建不受影响，但 Linux 必须打开，否则 winit 没有后端。
+eframe = { version = "0.29", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "x11",
+    "wayland",
+] }
+egui = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
+strip = true
+lto = false
