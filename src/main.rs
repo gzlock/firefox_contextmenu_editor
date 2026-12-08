@@ -1147,8 +1147,8 @@ impl App {
             hid_color,
         );
 
-        resp.on_hover_text(format!("已隐藏 {hidden} 项，共 {total} 项"));
-        resp.clicked()
+        resp.on_hover_text(format!("已隐藏 {hidden} 项，共 {total} 项"))
+            .clicked()
     }
 
     fn center(&mut self, ctx: &egui::Context) {
