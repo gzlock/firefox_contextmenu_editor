@@ -9,7 +9,7 @@
 
 mod data;
 
-use data::{Item, Kind, Scene, ITEMS};
+use data::{Item, Kind, Scene, DATA_NOTE, ITEMS};
 use eframe::egui::{self, Color32, RichText};
 use std::collections::BTreeSet;
 use std::fs;
@@ -820,7 +820,8 @@ impl App {
                                 &format!("Firefox {v} · 已适配"),
                                 text_on(t.accent),
                                 t.accent.gamma_multiply(0.9),
-                            );
+                            )
+                            .on_hover_text(DATA_NOTE);
                         }
                         Some(v) => {
                             let r = pill(
@@ -834,7 +835,8 @@ impl App {
                             );
                         }
                         None => {
-                            pill(ui, &format!("数据表 {FF_VERSION}"), t.weak, t.card);
+                            pill(ui, &format!("数据表 {FF_VERSION}"), t.weak, t.card)
+                                .on_hover_text(DATA_NOTE);
                         }
                     }
 
@@ -1485,6 +1487,7 @@ impl App {
 // ---------------------------------------------------------------- 命令行自检
 
 fn dump_table() {
+    eprintln!("# {DATA_NOTE}");
     println!("scene\tkind\tid\tlabel");
     for it in ITEMS {
         let kind = match it.kind {
