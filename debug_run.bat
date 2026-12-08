@@ -6,10 +6,10 @@ cd /d "%~dp0"
 rem ============================================================
 rem  Firefox 右键菜单编辑器 - 调试启动
 rem  用法:
-rem    debug-run.bat                 编译(debug)并启动，控制台保留
-rem    debug-run.bat --selftest      编译并跑自检
-rem    debug-run.bat --dump          编译并输出菜单对照表
-rem    debug-run.bat --run-only      不编译，直接跑已有的 debug 产物
+rem    debug_run.bat                 编译(debug)并启动，控制台保留
+rem    debug_run.bat --selftest      编译并跑自检
+rem    debug_run.bat --dump          编译并输出菜单对照表
+rem    debug_run.bat --run-only      不编译，直接跑已有的 debug 产物
 rem ============================================================
 
 set "CARGO=cargo"

@@ -116,15 +116,15 @@ cargo build --release
 
 ### 调试启动（Windows）
 
-双击或命令行运行 `debug-run.bat`：
+双击或命令行运行 `debug_run.bat`：
 
 | 命令 | 作用 |
 | --- | --- |
-| `debug-run.bat` | debug 编译后启动，控制台不关，panic 与 `eprintln` 都能看到 |
-| `debug-run.bat --selftest` | 编译并跑自检 |
-| `debug-run.bat --dump` | 输出 场景/id/文案 对照表 |
-| `debug-run.bat --run-only` | 不编译，直接跑已有的 debug 产物（改完代码复用上一次构建时用） |
-| `debug-run.bat --run-only --theme paper` | `--run-only` 之后的参数原样传给程序 |
+| `debug_run.bat` | debug 编译后启动，控制台不关，panic 与 `eprintln` 都能看到 |
+| `debug_run.bat --selftest` | 编译并跑自检 |
+| `debug_run.bat --dump` | 输出 场景/id/文案 对照表 |
+| `debug_run.bat --run-only` | 不编译，直接跑已有的 debug 产物（改完代码复用上一次构建时用） |
+| `debug_run.bat --run-only --theme paper` | `--run-only` 之后的参数原样传给程序 |
 
 debug 版保留控制台（release 版是 `windows_subsystem = "windows"`，不弹黑框），
 所以运行时出错、panic 堆栈会直接打印在这个窗口里；脚本最后会显示退出码并 `pause`，
