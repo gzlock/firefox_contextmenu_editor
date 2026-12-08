@@ -1039,13 +1039,16 @@ impl App {
                         ui.label(RichText::new("场景").size(10.5).color(t.weak));
                         ui.add_space(2.0);
 
-                        let total = ITEMS.len();
-                        if self.scene_row(ui, None, "全部菜单项", total) {
+                        if self.scene_row(ui, None, "全部菜单项", self.hidden.len(), ITEMS.len()) {
                             self.scene = None;
                         }
                         for scene in Scene::ALL {
-                            let n = ITEMS.iter().filter(|i| i.scenes.contains(&scene)).count();
-                            if self.scene_row(ui, Some(scene), scene.label(), n) {
+                            let total = ITEMS.iter().filter(|i| i.scenes.contains(&scene)).count();
+                            let hidden = ITEMS
+                                .iter()
+                                .filter(|i| i.scenes.contains(&scene) && self.hidden.contains(i.id))
+                                .count();
+                            if self.scene_row(ui, Some(scene), scene.label(), hidden, total) {
                                 self.scene = Some(scene);
                             }
                         }
@@ -1067,12 +1070,14 @@ impl App {
             });
     }
 
+    /// 场景行：右侧显示「已隐藏 / 总数」，如 `3/19`
     fn scene_row(
         &mut self,
         ui: &mut egui::Ui,
         scene: Option<Scene>,
         label: &str,
-        count: usize,
+        hidden: usize,
+        total: usize,
     ) -> bool {
         let t = self.theme();
         let selected = self.scene == scene;
@@ -1115,13 +1120,34 @@ impl App {
             egui::FontId::proportional(13.0),
             if selected { t.text } else { t.text.gamma_multiply(0.9) },
         );
-        p.text(
-            egui::pos2(rect.right() - 10.0, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            count.to_string(),
-            egui::FontId::monospace(11.0),
-            t.weak,
+        // 右侧「已隐藏/总数」：隐藏数为 0 时用弱色，非 0 用危险色，一眼看出哪些场景被动过
+        let mono = egui::FontId::monospace(11.0);
+        let right = rect.right() - 10.0;
+        let top = rect.center().y - 7.0;
+        let total_txt = format!("/{total}");
+        let gt = ui
+            .painter()
+            .layout_no_wrap(total_txt, mono.clone(), t.weak);
+        let gt_w = gt.size().x;
+        ui.painter()
+            .galley(egui::pos2(right - gt_w, top), gt, t.weak);
+
+        let hid_color = if hidden > 0 {
+            t.danger.gamma_multiply(if t.dark { 0.95 } else { 0.9 })
+        } else {
+            t.weak.gamma_multiply(0.75)
+        };
+        let gh = ui
+            .painter()
+            .layout_no_wrap(hidden.to_string(), mono, hid_color);
+        let gh_w = gh.size().x;
+        ui.painter().galley(
+            egui::pos2(right - gt_w - gh_w, top),
+            gh,
+            hid_color,
         );
+
+        resp.on_hover_text(format!("已隐藏 {hidden} 项，共 {total} 项"));
         resp.clicked()
     }
 
