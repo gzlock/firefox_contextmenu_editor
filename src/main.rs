@@ -16,6 +16,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const FF_VERSION: &str = "161.0.1";
+
+/// 菜单数据逐项比对过的 Firefox 版本（由 tools/fetch_menu_ids.ps1 跨版本扫描得出）。
+/// 只要本机版本在这份清单里，菜单结构就与 ITEMS 一致，不必再按字符串相等告警。
+const VALIDATED_VERSIONS: &[&str] = &[
+    "153.0", "155.0", "157.0", "158.0", "159.0", "160.0", "161.0", "161.0.1", "162.0",
+];
+
 const BEGIN: &str = "/* ===== Firefox 右键菜单编辑器 BEGIN ===== */";
 const END: &str = "/* ===== Firefox 右键菜单编辑器 END ===== */";
 const APP_DIR: &str = "firefox-context-menu-editor";
@@ -139,6 +146,9 @@ struct Settings {
     profile: Option<String>,
     #[serde(default)]
     theme: Option<String>,
+    /// 用户已点过「忽略此版本」的 Firefox 版本号
+    #[serde(default)]
+    ignore_version: Option<String>,
 }
 
 // ---------------------------------------------------------------- CSS 生成
@@ -273,6 +283,7 @@ impl ThemeId {
                 weak: Color32::from_rgb(0x8c, 0x97, 0xaa),
                 accent: Color32::from_rgb(0x4c, 0x8d, 0xff),
                 danger: Color32::from_rgb(0xff, 0x6b, 0x6b),
+                warn: Color32::from_rgb(0xf0, 0xb4, 0x29),
             },
             Self::Paper => Theme {
                 dark: false,
@@ -285,6 +296,7 @@ impl ThemeId {
                 weak: Color32::from_rgb(0x7b, 0x78, 0x70),
                 accent: Color32::from_rgb(0x2f, 0x6f, 0xeb),
                 danger: Color32::from_rgb(0xd6, 0x45, 0x45),
+                warn: Color32::from_rgb(0xb0, 0x74, 0x0a),
             },
             Self::Graphite => Theme {
                 dark: true,
@@ -297,6 +309,7 @@ impl ThemeId {
                 weak: Color32::from_rgb(0x9b, 0x9b, 0x9b),
                 accent: Color32::from_rgb(0xff, 0x8a, 0x3d),
                 danger: Color32::from_rgb(0xff, 0x5c, 0x5c),
+                warn: Color32::from_rgb(0xf2, 0xb8, 0x3c),
             },
             Self::Mint => Theme {
                 dark: false,
@@ -309,6 +322,7 @@ impl ThemeId {
                 weak: Color32::from_rgb(0x6b, 0x85, 0x7c),
                 accent: Color32::from_rgb(0x12, 0xa3, 0x7b),
                 danger: Color32::from_rgb(0xd9, 0x53, 0x4f),
+                warn: Color32::from_rgb(0xb0, 0x74, 0x0a),
             },
         }
     }
@@ -326,6 +340,25 @@ struct Theme {
     weak: Color32,
     accent: Color32,
     danger: Color32,
+    warn: Color32,
+}
+
+/// "161.0.1" -> "161.0"
+fn major_minor(v: &str) -> String {
+    let mut it = v.split('.');
+    match (it.next(), it.next()) {
+        (Some(a), Some(b)) => format!("{a}.{b}"),
+        _ => v.to_string(),
+    }
+}
+
+/// 版本是否在已验证清单里（精确命中，或主.次版本命中同一分支）
+fn version_validated(v: &str) -> bool {
+    if VALIDATED_VERSIONS.contains(&v) {
+        return true;
+    }
+    let mm = major_minor(v);
+    VALIDATED_VERSIONS.iter().any(|x| major_minor(x) == mm)
 }
 
 fn text_on(c: Color32) -> Color32 {
@@ -425,6 +458,9 @@ struct App {
     profiles: Vec<Profile>,
     profile_idx: usize,
     installed_version: Option<String>,
+    ignore_version: Option<String>,
+    version_popup: bool,
+    version_chip_rect: Option<egui::Rect>,
     css: String,
     preview_open: bool,
     status: String,
@@ -454,6 +490,9 @@ impl App {
             profiles: find_profiles(),
             profile_idx: 0,
             installed_version: None,
+            ignore_version: None,
+            version_popup: false,
+            version_chip_rect: None,
             css: String::new(),
             preview_open: false,
             status: String::new(),
@@ -488,6 +527,7 @@ impl App {
         if let Some(t) = s.theme.as_deref().and_then(ThemeId::from_key) {
             self.theme = t;
         }
+        self.ignore_version = s.ignore_version;
         if let Some(name) = s.profile {
             if let Some(pos) = self.profiles.iter().position(|p| p.name == name) {
                 self.profile_idx = pos;
@@ -501,6 +541,7 @@ impl App {
             hidden: self.hidden.iter().cloned().collect(),
             profile: self.profiles.get(self.profile_idx).map(|p| p.name.clone()),
             theme: Some(self.theme.key().to_string()),
+            ignore_version: self.ignore_version.clone(),
         };
         if let Ok(text) = serde_json::to_string_pretty(&s) {
             let _ = fs::write(path, text);
@@ -755,6 +796,7 @@ impl eframe::App for App {
         self.handle_shot(ctx);
 
         self.top_bar(ctx);
+        self.version_popup_ui(ctx);
         self.bottom_bar(ctx);
         self.side_bar(ctx);
         self.center(ctx);
@@ -807,38 +849,11 @@ impl App {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("Firefox 右键菜单编辑器")
-                            .size(18.0)
-                            .strong()
-                            .color(t.text),
-                    );
-                    ui.add_space(4.0);
-                    match &self.installed_version {
-                        Some(v) if v == FF_VERSION => {
-                            pill(
-                                ui,
-                                &format!("Firefox {v} · 已适配"),
-                                text_on(t.accent),
-                                t.accent.gamma_multiply(0.9),
-                            )
-                            .on_hover_text(DATA_NOTE);
-                        }
-                        Some(v) => {
-                            let r = pill(
-                                ui,
-                                &format!("Firefox {v} · 数据表 {FF_VERSION}"),
-                                text_on(t.danger),
-                                t.danger.gamma_multiply(0.85),
-                            );
-                            r.on_hover_text(
-                                "版本指纹不一致：升级后的 Firefox 可能增删菜单项或改 id，建议按 README 更新 src/data.rs",
-                            );
-                        }
-                        None => {
-                            pill(ui, &format!("数据表 {FF_VERSION}"), t.weak, t.card)
-                                .on_hover_text(DATA_NOTE);
-                        }
-                    }
+                        RichText::new("勾选 = 在菜单里显示 · 取消勾选 = 隐藏")
+                            .size(12.0)
+                            .color(t.weak),
+                    )
+                    .on_hover_text(DATA_NOTE);
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         for id in ThemeId::ALL.into_iter().rev() {
@@ -872,6 +887,8 @@ impl App {
                                         self.profile_idx = i;
                                         self.installed_version =
                                             self.profiles.get(i).and_then(detect_version);
+                                        self.ignore_version = None;
+                                        self.version_popup = false;
                                         self.save_settings();
                                     }
                                 }
@@ -881,10 +898,15 @@ impl App {
                             self.profile_idx = 0;
                             self.installed_version =
                                 self.profiles.first().and_then(detect_version);
+                            self.ignore_version = None;
+                            self.version_popup = false;
                             self.status =
                                 format!("重新检测到 {} 个配置目录", self.profiles.len());
                         }
                     }
+
+                    ui.add_space(10.0);
+                    self.version_chip(ui);
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if !self.status.is_empty() {
@@ -956,6 +978,188 @@ impl App {
             self.save_settings();
         }
         resp.on_hover_text(id.name());
+    }
+
+    /// 版本状态胶囊：圆点 + 短语，表示"数据是否覆盖到当前 Firefox"
+    fn version_chip(&mut self, ui: &mut egui::Ui) {
+        let t = self.theme();
+        let installed = self.installed_version.clone();
+        let ignored = installed
+            .as_deref()
+            .is_some_and(|v| self.ignore_version.as_deref() == Some(v));
+        let validated = installed.as_deref().is_some_and(version_validated);
+
+        let (dot, label, hover, clickable) = match (&installed, ignored, validated) {
+            (None, _, _) => (
+                t.weak.gamma_multiply(0.7),
+                "未检测到版本".to_string(),
+                "读不到配置目录里的 compatibility.ini，可能还没用这个配置启动过 Firefox".to_string(),
+                false,
+            ),
+            (Some(v), true, _) => (
+                t.weak,
+                format!("{v} · 已忽略"),
+                "该版本的提示已忽略；切换配置目录或点「重新检测」可恢复".to_string(),
+                false,
+            ),
+            (Some(v), false, true) => (
+                t.accent,
+                format!("{v} · 已适配"),
+                format!(
+                    "菜单数据基准 Firefox {FF_VERSION}，共 {} 项；{v} 的菜单结构与数据逐项一致（已覆盖 153.0–162.0）",
+                    ITEMS.len()
+                ),
+                false,
+            ),
+            (Some(v), false, false) => (
+                t.warn,
+                format!("{v} · 未验证"),
+                "这个版本没做过逐项比对，菜单可能与内置数据有出入；点击查看处理方式".to_string(),
+                true,
+            ),
+        };
+
+        let fg = t.text.gamma_multiply(0.85);
+        let galley =
+            ui.painter()
+                .layout_no_wrap(label, egui::FontId::proportional(11.5), fg);
+        let pad = egui::vec2(9.0, 4.0);
+        let dot_box = 14.0;
+        let (rect, resp) = ui.allocate_exact_size(
+            egui::vec2(
+                galley.size().x + pad.x * 2.0 + dot_box,
+                galley.size().y + pad.y * 2.0,
+            ),
+            if clickable {
+                egui::Sense::click()
+            } else {
+                egui::Sense::hover()
+            },
+        );
+
+        let p = ui.painter().with_clip_rect(ui.clip_rect());
+        let fill = if clickable && resp.hovered() {
+            t.card_hover
+        } else {
+            t.card
+        };
+        p.rect(
+            rect.shrink2(egui::vec2(0.0, 1.0)),
+            999.0,
+            fill,
+            egui::Stroke::new(1.0_f32, t.stroke),
+        );
+        p.circle_filled(
+            egui::pos2(rect.left() + pad.x + 3.0, rect.center().y),
+            3.0,
+            dot,
+        );
+        p.galley(
+            egui::pos2(
+                rect.left() + pad.x + dot_box,
+                rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            fg,
+        );
+
+        self.version_chip_rect = Some(rect);
+        if clickable && resp.clicked() {
+            self.version_popup = !self.version_popup;
+        }
+        resp.on_hover_text(hover);
+    }
+
+    /// 未验证版本的说明浮层：说清后果，并给出「忽略此版本」
+    fn version_popup_ui(&mut self, ctx: &egui::Context) {
+        if !self.version_popup {
+            return;
+        }
+        let (Some(rect), Some(v)) = (self.version_chip_rect, self.installed_version.clone())
+        else {
+            self.version_popup = false;
+            return;
+        };
+        let t = self.theme();
+        let width = 340.0;
+        let x = rect
+            .left()
+            .min(ctx.screen_rect().right() - width - 16.0)
+            .max(8.0);
+
+        let mut close = false;
+        let mut ignore_now = false;
+
+        let ir = egui::Area::new(egui::Id::new("version-popup"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(egui::pos2(x, rect.bottom() + 8.0))
+            .show(ctx, |ui| {
+                egui::Frame::none()
+                    .fill(t.panel)
+                    .stroke(egui::Stroke::new(1.0_f32, t.stroke))
+                    .rounding(egui::Rounding::same(12.0))
+                    .shadow(egui::epaint::Shadow {
+                        offset: egui::vec2(0.0, 8.0),
+                        blur: 24.0,
+                        spread: 0.0,
+                        color: Color32::from_black_alpha(if t.dark { 150 } else { 70 }),
+                    })
+                    .inner_margin(egui::Margin::same(16.0))
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        ui.label(
+                            RichText::new(format!("Firefox {v} 未做过比对"))
+                                .size(13.5)
+                                .strong()
+                                .color(t.text),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(format!(
+                                "内置菜单数据基于 Firefox {FF_VERSION}（{} 项）。版本升级可能增删菜单项或改 id：隐藏规则照旧生效，只是可能漏掉新增项，或对已消失的 id 生成无效规则，不会弄坏浏览器。",
+                                ITEMS.len()
+                            ))
+                            .size(12.0)
+                            .color(t.weak)
+                            .line_height(Some(18.0)),
+                        );
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            if ghost_button(ui, "知道了").clicked() {
+                                close = true;
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if solid_button(ui, "忽略此版本", t.accent).clicked() {
+                                        ignore_now = true;
+                                    }
+                                },
+                            );
+                        });
+                    });
+            });
+
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            close = true;
+        }
+        if ctx.input(|i| i.pointer.any_click()) {
+            if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
+                if !ir.response.rect.contains(pos) && !rect.contains(pos) {
+                    close = true;
+                }
+            }
+        }
+
+        if ignore_now {
+            self.ignore_version = Some(v.clone());
+            self.save_settings();
+            self.status = format!("已忽略 {v} 的版本提示");
+            close = true;
+        }
+        if close {
+            self.version_popup = false;
+        }
     }
 
     fn bottom_bar(&mut self, ctx: &egui::Context) {

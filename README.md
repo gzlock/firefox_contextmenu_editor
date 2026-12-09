@@ -87,15 +87,38 @@ firefox-context-menu-editor.exe --selftest    # 校验 CSS 生成逻辑
 
 ## 升级到新版本 Firefox 怎么维护
 
-Firefox 大版本会增删菜单项或改 id。做法：
+`tools\fetch_menu_ids.ps1` 一次性扫多个版本的菜单 id。它走 hg 源码，单版本只有几十 KB，不用去下
+92 MB 的 linux tar.xz（Mozilla 从 160 左右开始已经不再提供 Windows 的 zip 包）：
 
-1. 用解压工具（或 7-Zip）打开新版 `browser\omni.ja`，取出
-   `chrome/browser/content/browser/browser.xhtml`，搜 `contentAreaContextMenu`。
-2. 对照 `src/data.rs` 里的 `ITEMS`，补上新 id、删掉失效 id。
+```
+pwsh -File tools\fetch_menu_ids.ps1 -Versions 161.0.1,162.0
+```
+
+脚本按 hg tag 取 `browser.xhtml`，递归展开 `#include`，并按 Windows 构建求值
+`#ifdef`（不做这一步 macOS 分支的重复项会混进来），最后输出
+`corpus\<版本>\menu_ids.tsv` 和跨版本矩阵 `corpus\matrix.tsv`。`corpus/` 已加进 `.gitignore`，
+随时可以重跑。
+
+拿到差异之后：
+
+1. 对照 `src/data.rs` 里的 `ITEMS` 补新 id、删失效 id。
    `id` 是 CSS 选择器，必须和标记里完全一致（注意大小写和下划线，例如
    `context_HidePictureInPictureToggle`）。
+2. 把验证过的版本加进 `src/main.rs` 的 `VALIDATED_VERSIONS`，界面就不再对该版本告警。
 3. `cargo build --release` 重新打包。旧的 settings.json 里多余 id 不会报错，
    生成 CSS 时会归到“其他”分组。
+
+## 版本状态胶囊
+
+顶部「目标配置」右边的胶囊表示内置菜单数据是否覆盖当前 Firefox：
+
+| 状态 | 含义 |
+|---|---|
+| 绿点 `162.0 · 已适配` | 版本在 `VALIDATED_VERSIONS` 里，菜单结构与数据逐项一致 |
+| 琥珀 `162.0 · 未验证` | 没比对过；点击展开说明，可选「忽略此版本」，记进 settings.json |
+| 灰点 `未检测到版本` | 配置目录里没有 compatibility.ini |
+
+切换配置目录或点「重新检测」会清除忽略状态。
 
 ## 目录
 
